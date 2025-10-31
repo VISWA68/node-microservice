@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Client</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #121212;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .chat-container {
+      width: 400px;
+      background: #1e1e1e;
+      border-radius: 12px;
+      box-shadow: 0 0 15px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+    }
+    .header {
+      background: #0078ff;
+      padding: 12px;
+      text-align: center;
+      font-weight: bold;
+    }
+    .chat-box {
+      height: 400px;
+      overflow-y: auto;
+      padding: 10px;
+      border-bottom: 1px solid #333;
+    }
+    .msg {
+      margin: 6px 0;
+      padding: 8px 12px;
+      border-radius: 8px;
+      max-width: 80%;
+      word-wrap: break-word;
+    }
+    .msg.sent {
+      background: #0078ff;
+      align-self: flex-end;
+      margin-left: auto;
+    }
+    .msg.received {
+      background: #333;
+      align-self: flex-start;
+      margin-right: auto;
+    }
+    .footer {
+      display: flex;
+      padding: 8px;
+    }
+    .footer input {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 8px;
+      outline: none;
+      background: #2a2a2a;
+      color: white;
+    }
+    .footer button {
+      margin-left: 8px;
+      background: #0078ff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      color: white;
+      cursor: pointer;
+    }
+    .footer button:hover {
+      background: #005fcc;
+    }
+    #online-users {
+      font-size: 14px;
+      background: #181818;
+      padding: 8px;
+      border-top: 1px solid #333;
+      text-align: center;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="header">💬 Chat Service</div>
+    <div id="chat-box" class="chat-box"></div>
+    <div id="online-users">Online users: loading...</div>
+    <div class="footer">
+      <input id="receiver" placeholder="Receiver username" />
+      <input id="message-input" placeholder="Type a message..." />
+      <button id="send-btn">Send</button>
+    </div>
+  </div>
+
+  <script>
+    // --- CONFIG ---
+    const CHAT_SERVICE_URL = "http://localhost:3001";
+    const USER_SERVICE_URL = "http://localhost:3002";
+    // ----------------
+
+    let username = prompt("Enter your username:");
+    const socket = io(CHAT_SERVICE_URL);
+
+    socket.on("connect", () => {
+      console.log("✅ Connected to chat service:", socket.id);
+      socket.emit("register", { username });
+    });
+
+    socket.on("registered", (data) => {
+      console.log("Registered as:", data.username);
+      fetchOnlineUsers();
+    });
+
+    socket.on("register_error", (err) => {
+      alert("Registration failed: " + err.message);
+    });
+
+    socket.on("online_users", (users) => {
+      console.log("Online users:", users);
+      document.getElementById("online-users").innerText =
+        "Online: " + users.join(", ");
+    });
+
+    socket.on("new_message", (data) => {
+      console.log("📩 Received message:", data);
+      addMessage(data.message, data.sender === username ? "sent" : "received");
+    });
+
+    document.getElementById("send-btn").addEventListener("click", () => {
+      const receiver = document.getElementById("receiver").value.trim();
+      const message = document.getElementById("message-input").value.trim();
+
+      if (!receiver || !message) {
+        alert("Please enter both receiver and message.");
+        return;
+      }
+
+      const msgObj = { sender: username, receiver, message };
+      console.log("📤 Sending message:", msgObj);
+
+      socket.emit("send_message", msgObj);
+
+      document.getElementById("message-input").value = "";
+      addMessage(message, "sent");
+    });
+
+    function addMessage(text, type) {
+      const chatBox = document.getElementById("chat-box");
+      const msgDiv = document.createElement("div");
+      msgDiv.classList.add("msg", type);
+      msgDiv.innerText = text;
+      chatBox.appendChild(msgDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function fetchOnlineUsers() {
+      try {
+        const res = await fetch(`${CHAT_SERVICE_URL}/online`);
+        const data = await res.json();
+        console.log("Fetched online users:", data);
+        document.getElementById("online-users").innerText =
+          "Online: " + data.online.join(", ");
+      } catch (err) {
+        console.error("Error fetching users:", err);
+      }
+    }
+  </script>
+</body>
+</html>
